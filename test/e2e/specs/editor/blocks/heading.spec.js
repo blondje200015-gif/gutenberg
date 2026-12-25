@@ -499,6 +499,128 @@ test.describe( 'Heading', () => {
 		).toHaveText( 'OneTwoThree' );
 	} );
 
+	test.describe( 'Cleared HTML anchor', () => {
+		const anchorField = ( page ) =>
+			page
+				.getByRole( 'region', { name: 'Editor settings' } )
+				.getByRole( 'textbox', { name: 'HTML anchor' } );
+
+		// Anchors are only generated when the post has a Table of Contents
+		// block, so every test starts with one above the heading.
+		test.beforeEach( async ( { editor, page } ) => {
+			await editor.insertBlock( { name: 'core/table-of-contents' } );
+			await editor.insertBlock( {
+				name: 'core/heading',
+				attributes: { content: 'Hello world' },
+			} );
+			await expect.poll( editor.getBlocks ).toMatchObject( [
+				{ name: 'core/table-of-contents' },
+				{
+					name: 'core/heading',
+					attributes: { anchor: 'hello-world' },
+				},
+			] );
+
+			await editor.openDocumentSettingsSidebar();
+			await page
+				.getByRole( 'region', { name: 'Editor settings' } )
+				.getByRole( 'button', { name: 'Advanced' } )
+				.click();
+			await expect( anchorField( page ) ).toHaveValue( 'hello-world' );
+			await anchorField( page ).fill( '' );
+		} );
+
+		test( 'should stay empty while typing in the heading', async ( {
+			editor,
+			page,
+		} ) => {
+			await editor.canvas
+				.getByRole( 'document', { name: 'Block: Heading' } )
+				.click();
+			await page.keyboard.press( 'End' );
+			await page.keyboard.type( ' again' );
+
+			await expect.poll( editor.getBlocks ).toMatchObject( [
+				{ name: 'core/table-of-contents' },
+				{
+					name: 'core/heading',
+					attributes: { content: 'Hello world again', anchor: '' },
+				},
+			] );
+			await expect( anchorField( page ) ).toHaveValue( '' );
+		} );
+
+		test( 'should stay empty when the heading is grouped', async ( {
+			editor,
+			page,
+		} ) => {
+			// Grouping remounts the heading, which runs its anchor effect again.
+			await editor.clickBlockOptionsMenuItem( 'Group' );
+
+			await expect.poll( editor.getBlocks ).toMatchObject( [
+				{ name: 'core/table-of-contents' },
+				{
+					name: 'core/group',
+					innerBlocks: [
+						{
+							name: 'core/heading',
+							attributes: { content: 'Hello world', anchor: '' },
+						},
+					],
+				},
+			] );
+
+			await editor.canvas
+				.getByRole( 'document', { name: 'Block: Heading' } )
+				.click();
+			await expect( anchorField( page ) ).toHaveValue( '' );
+		} );
+
+		test( 'should stay empty after a save and reload', async ( {
+			editor,
+			page,
+		} ) => {
+			await editor.saveDraft();
+			await page.reload();
+
+			await expect.poll( editor.getBlocks ).toMatchObject( [
+				{ name: 'core/table-of-contents' },
+				{
+					name: 'core/heading',
+					attributes: { content: 'Hello world', anchor: '' },
+				},
+			] );
+			expect( await editor.getEditedPostContent() ).not.toContain(
+				'id='
+			);
+
+			await editor.canvas
+				.getByRole( 'document', { name: 'Block: Heading' } )
+				.click();
+			// The Advanced panel is closed again after a reload.
+			await page
+				.getByRole( 'region', { name: 'Editor settings' } )
+				.getByRole( 'button', { name: 'Advanced' } )
+				.click();
+			await expect( anchorField( page ) ).toHaveValue( '' );
+		} );
+
+		test( 'should accept a new anchor after it was cleared', async ( {
+			editor,
+			page,
+		} ) => {
+			await anchorField( page ).fill( 'my-anchor' );
+
+			await expect.poll( editor.getBlocks ).toMatchObject( [
+				{ name: 'core/table-of-contents' },
+				{
+					name: 'core/heading',
+					attributes: { content: 'Hello world', anchor: 'my-anchor' },
+				},
+			] );
+		} );
+	} );
+
 	test.describe( 'Block transforms', () => {
 		test.describe( 'FROM paragraph', () => {
 			test( 'should preserve the content', async ( { editor } ) => {
